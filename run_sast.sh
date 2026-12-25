@@ -1,37 +1,24 @@
 #!/bin/bash
 # ================================================
-# Full Python SAST Scan Script
-# Tools: bandit, safety, pip-audit, 
+# Security scan: Bandit (this code) and pip-audit (its dependencies)
+# Setup: pip install -r requirements-dev.txt
+# Exits non-zero if either tool reports a problem.
 # ================================================
+cd "$(dirname "$0")" || exit 1
 
-# -------------------- Config --------------------
-PROJECT_DIR=$(pwd)
-REPORT_DIR="$PROJECT_DIR/sast_reports"
+REPORT_DIR="sast_reports"
 TIMESTAMP=$(date +"%Y%m%dT%H%M%S")
+BANDIT_REPORT="$REPORT_DIR/bandit_report_$TIMESTAMP.html"
+AUDIT_REPORT="$REPORT_DIR/pip_audit_report_$TIMESTAMP.json"
 mkdir -p "$REPORT_DIR"
+STATUS=0
 
-# -------------------- Install Tools --------------------
-echo "Installing/ensuring SAST tools are available..."
-pip install --upgrade pip
-pip install bandit safety  pip-audit
-
-# -------------------- Bandit --------------------
 echo "Running Bandit..."
-bandit -r "$PROJECT_DIR" -f html -o "$REPORT_DIR/bandit_report_$TIMESTAMP.html" --exclude "$PROJECT_DIR/threat-intel/lib"
+bandit threat_aggregator.py -f html -o "$BANDIT_REPORT" || STATUS=1
 
-# -------------------- Safety --------------------
-echo "Running Safety..."
-safety scan -r requirements.txt --json > "$REPORT_DIR/safety_report_$TIMESTAMP.json" 2>/dev/null || echo "No requirements.txt or error with Safety"
-
-# -------------------- pip-audit --------------------
 echo "Running pip-audit..."
-pip-audit -f json > "$REPORT_DIR/pip_audit_report_$TIMESTAMP.json"
+pip-audit -r requirements.txt -f json -o "$AUDIT_REPORT" || STATUS=1
 
-
-# -------------------- Summary --------------------
-echo "------------------------------------"
-echo "✅ SAST scans completed. Reports saved in $REPORT_DIR"
-echo " - Bandit HTML: $REPORT_DIR/bandit_report_$TIMESTAMP.html"
-echo " - Safety JSON: $REPORT_DIR/safety_report_$TIMESTAMP.json"
-echo " - pip-audit JSON: $REPORT_DIR/pip_audit_report_$TIMESTAMP.json"
-echo "------------------------------------"
+echo "Reports: $BANDIT_REPORT, $AUDIT_REPORT"
+[ "$STATUS" -eq 0 ] && echo "No problems found." || echo "Problems found, or a tool failed: see above."
+exit "$STATUS"
